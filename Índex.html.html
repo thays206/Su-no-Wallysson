@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Suínocultura Wallysson - PRO Máximo</title>
+<link href="https://cdn.jsdelivr.net/npm/chart.js" rel="stylesheet">
+<style>
+body { font-family: Arial, sans-serif; margin:0; background:#f5f5f5; }
+header { background: #388E3C; color:white; padding:20px; text-align:center; font-size:24px; font-weight:bold; }
+nav { display:flex; flex-wrap: wrap; justify-content: center; background:#66BB6A; }
+nav button { margin:5px; padding:10px 20px; border:none; cursor:pointer; background:white; border-radius:5px; transition:0.3s; }
+nav button:hover { background:#C8E6C9; }
+section { padding:20px; display:none; }
+.active-section { display:block; }
+.card { background:white; padding:15px; margin:10px 0; border-radius:10px; box-shadow:0 2px 5px rgba(0,0,0,0.1); }
+input, select, textarea { width:100%; margin:5px 0 10px; padding:8px; border-radius:5px; border:1px solid #ccc; }
+img { max-width:100%; border-radius:10px; cursor:pointer; }
+canvas { background:white; border-radius:10px; padding:10px; }
+h2 { color:#2E7D32; }
+.alerta { color:red; font-weight:bold; }
+#searchInput { margin-bottom:10px; padding:8px; width:100%; border-radius:5px; border:1px solid #ccc; }
+.periodo { display:flex; gap:10px; margin-bottom:10px; }
+.periodo input { flex:1; }
+</style>
+</head>
+<body>
+
+<header>Suínocultura Wallysson - PRO Máximo</header>
+
+<nav>
+    <button onclick="showSection('dashboard')">Dashboard</button>
+    <button onclick="showSection('cadastro')">Cadastro de Suínos</button>
+    <button onclick="showSection('alimentacao')">Alimentação</button>
+    <button onclick="showSection('sanitario')">Sanitário</button>
+    <button onclick="showSection('producao')">Produção</button>
+    <button onclick="showSection('galeria')">Galeria</button>
+    <button onclick="showSection('notas')">Notas</button>
+</nav>
+
+<section id="dashboard" class="active-section">
+    <h2>Dashboard</h2>
+    <div class="periodo">
+        <input type="date" id="inicioPeriodo" onchange="atualizarDashboard()">
+        <input type="date" id="fimPeriodo" onchange="atualizarDashboard()">
+    </div>
+    <canvas id="graficoPeso" width="400" height="200"></canvas>
+    <canvas id="graficoAlimentacao" width="400" height="200"></canvas>
+    <canvas id="graficoSanitario" width="400" height="200"></canvas>
+    <canvas id="graficoLucro" width="400" height="200"></canvas>
+    <div id="alertas"></div>
+</section>
+
+<section id="cadastro">
+    <h2>Cadastro de Suínos</h2>
+    <div class="card">
+        <label>Nome:</label><input type="text" id="nome">
+        <label>Raça:</label><input type="text" id="raca">
+        <label>Idade (meses):</label><input type="number" id="idade">
+        <label>Peso (kg):</label><input type="number" id="peso">
+        <label>Sexo:</label>
+        <select id="sexo">
+            <option value="Macho">Macho</option>
+            <option value="Fêmea">Fêmea</option>
+        </select>
+        <label>Foto:</label><input type="file" id="foto" accept="image/*">
+        <button onclick="adicionarSuino()">Adicionar Suíno</button>
+    </div>
+</section>
+
+<section id="alimentacao">
+    <h2>Controle Alimentar</h2>
+    <div class="card">
+        <label>Selecione o suíno:</label>
+        <select id="suinoAlimento"></select>
+        <label>Alimento:</label><input type="text" id="alimento">
+        <label>Quantidade (kg):</label><input type="number" id="quantidade">
+        <label>Data:</label><input type="date" id="dataAlimento">
+        <label>Preço/kg (R$):</label><input type="number" id="precoAlimento" step="0.01">
+        <button onclick="adicionarAlimento()">Registrar Alimentação</button>
+    </div>
+</section>
+
+<section id="sanitario">
+    <h2>Controle Sanitário</h2>
+    <div class="card">
+        <label>Selecione o suíno:</label>
+        <select id="suinoSanitario"></select>
+        <label>Vacina/Tratamento:</label><input type="text" id="tratamento">
+        <label>Data:</label><input type="date" id="dataTratamento">
+        <label>Custo (R$):</label><input type="number" id="custoTratamento" step="0.01">
+        <button onclick="registrarSanitario()">Registrar</button>
+    </div>
+</section>
+
+<section id="producao">
+    <h2>Produção e Crescimento</h2>
+    <div id="prodContent"></div>
+</section>
+
+<section id="galeria">
+    <h2>Galeria de Fotos</h2>
+    <input type="text" id="searchInput" onkeyup="filtrarGaleria()" placeholder="Buscar suíno...">
+    <div id="galeriaFotos"></div>
+</section>
+
+<section id="notas">
+    <h2>Notas / Observações</h2>
+    <div class="card">
+        <label>Selecione o suíno:</label>
+        <select id="suinoNotas"></select>
+        <label>Nota:</label>
+        <textarea id="notaText"></textarea>
+        <button onclick="adicionarNota()">Adicionar Nota</button>
+    </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+let suinos = JSON.parse(localStorage.getItem('suinos')||'[]');
+let alimentacao = JSON.parse(localStorage.getItem('alimentacao')||'[]');
+let sanitario = JSON.parse(localStorage.getItem('sanitario')||'[]');
+let notas = JSON.parse(localStorage.getItem('notas')||'[]');
+
+function showSection(sec){
+    document.querySelectorAll('section').forEach(s=>s.style.display='none');
+    document.getElementById(sec).style.display='block';
+    atualizarSelects();
+    if(sec==='dashboard') atualizarDashboard();
+    if(sec==='galeria') atualizarGaleria();
+}
+
+function adicionarSuino(){
+    const nome=document.getElementById('nome').value;
+    const raca=document.getElementById('raca').value;
+    const idade=document.getElementById('idade').value;
+    const peso=document.getElementById('peso').value;
+    const sexo=document.getElementById('sexo').value;
+    const fotoInput=document.getElementById('foto');
+    if(!nome||!raca){alert('Preencha campos obrigatórios!'); return;}
+    const reader=new FileReader();
+    reader.onload=function(e){ suinos.push({nome,raca,idade,peso,sexo,foto:e.target.result}); salvarSuinos(); }
+    if(fotoInput.files[0]) reader.readAsDataURL(fotoInput.files[0]);
+    else{ suinos.push({nome,raca,idade,peso,sexo,foto:''}); salvarSuinos(); }
+}
+
+function salvarSuinos(){ localStorage.setItem('suinos',JSON.stringify(suinos)); alert('Suíno salvo!'); limparCampos(); atualizarDashboard(); }
+function limparCampos(){ ['nome','raca','idade','peso','foto'].forEach(id=>document.getElementById(id).value=''); }
+function atualizarSelects(){ ['suinoAlimento','suinoSanitario','suinoNotas'].forEach(id=>{
+    const sel=document.getElementById(id); sel.innerHTML=''; suinos.forEach((s,i)=>sel.innerHTML+=`<option value="${i}">${s.nome}</option>`);
+}); }
+
+function adicionarAlimento(){
+    const idx=document.getElementById('suinoAlimento').value;
+    const alimento=document.getElementById('alimento').value;
+    const quantidade=parseFloat(document.getElementById('quantidade').value);
+    const preco=parseFloat(document.getElementById('precoAlimento').value)||0;
+    const data=document.getElementById('dataAlimento').value;
+    alimentacao.push({idx,alimento,quantidade,preco,data});
+    localStorage.setItem('alimentacao',JSON.stringify(alimentacao));
+    alert('Alimentação registrada!');
+}
+
+function registrarSanitario(){
+    const idx=document.getElementById('suinoSanitario').value;
+    const tratamento=document.getElementById('tratamento').value;
+    const data=document.getElementById('dataTratamento').value;
+    const custo=parseFloat(document.getElementById('custoTratamento').value)||0;
+    sanitario.push({idx,tratamento,data,custo});
+    localStorage.setItem('sanitario',JSON.stringify(sanitario));
+    alert('Registro sanitário adicionado!');
+}
+
+function adicionarNota(){ const idx=document.getElementById('suinoNotas').value; const texto=document.getElementById('notaText').value; notas.push({idx,texto}); localStorage.setItem('notas',JSON.stringify(notas)); alert('Nota adicionada!'); document.getElementById('notaText').value=''; }
+
+function atualizarDashboard(){
+    let inicio=document.getElementById('inicioPeriodo').value;
+    let fim=document.getElementById('fimPeriodo').value;
+    const filtroAlim=alimentacao.filter(a=>(!inicio||a.data>=inicio)&&(!fim||a.data<=fim));
+    const filtroSan=sanitario.filter(s=>(!inicio||s.data>=inicio)&&(!fim||s.data<=fim));
+
+    const ctxPeso=document.getElementById('graficoPeso').getContext('2d'); if(window.graficoPeso) window.graficoPeso.destroy();
+    window.graficoPeso=new Chart(ctxPeso,{type:'bar',data:{labels:suinos.map(s=>s.nome),datasets:[{label:'Peso (kg)',data:suinos.map(s=>parseFloat(s.peso)),backgroundColor:'#388E3C'}]},options:{responsive:true,plugins:{legend:{display:false}}}});
+
+    const ctxAli=document.getElementById('graficoAlimentacao').getContext('2d'); if(window.graficoAli) window.graficoAli.destroy();
+    let alimCount=suinos.map((_,i)=>filtroAlim.filter(a=>a.idx==i).length);
+    window.graficoAli=new Chart(ctxAli,{type:'line',data:{labels:suinos.map(s=>s.nome),datasets:[{label:'Alimentações',data:alimCount,borderColor:'#FF9800',fill:false}]},options:{responsive:true}});
+
+    const ctxSan=document.getElementById('graficoSanitario').getContext('2d'); if(window.graficoSan) window.graficoSan.destroy();
+    let sanCount=suinos.map((_,i)=>filtroSan.filter(s=>s.idx==i).length);
+    window.graficoSan=new Chart(ctxSan,{type:'line',data:{labels:suinos.map(s=>s.nome),datasets:[{label:'Tratamentos',data:sanCount,borderColor:'#F44336',fill:false}]},options:{responsive:true}});
+
+    const ctxLucro=document.getElementById('graficoLucro').getContext('2d'); if(window.graficoLucro) window.graficoLucro.destroy();
+    let lucro=suinos.map((_,i)=>{
+        let custoAlim=filtroAlim.filter(a=>a.idx==i).reduce((acc,a)=>acc+a.quantidade*a.preco,0);
+        let custoSan=filtroSan.filter(s=>s.idx==i).reduce((acc,s)=>acc+s.custo,0);
+        let venda=(parseFloat(suinos[i].peso)||0)*10; return venda-(custoAlim+custoSan);
+    });
+    window.graficoLucro=new Chart(ctxLucro,{type:'bar',data:{labels:suinos.map(s=>s.nome),datasets:[{label:'Lucro estimado (R$)',data:lucro,backgroundColor:'#FFC107'}]},options:{responsive:true}});
+
+    const alertDiv=document.getElementById('alertas'); alertDiv.innerHTML='';
+    suinos.forEach((s,i)=>{ if(s.peso<10) alertDiv.innerHTML+=`<p class="alerta">⚠️ ${s.nome} está com peso abaixo do ideal!</p>`; if(lucro[i]<0) alertDiv.innerHTML+=`<p class="alerta">⚠️ ${s.nome} tem lucro negativo no período!</p>`; });
+}
+
+function atualizarGaleria(){
+    const gal=document.getElementById('galeriaFotos'); gal.innerHTML='';
+    let filtro=document.getElementById('searchInput').value.toLowerCase();
+    suinos.forEach(s=>{ if(s.foto && s.nome.toLowerCase().includes(filtro)) gal.innerHTML+=`<div class="card"><img src="${s.foto}" alt="${s.nome}"><p>${s.nome}</p></div>`; });
+}
+function filtrarGaleria(){ atualizarGaleria(); }
+
+showSection('dashboard');
+</script>
+
+</body>
+</html>
